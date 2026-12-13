@@ -2,9 +2,9 @@
   "name": "cloud-quiz-pro",
   "version": "1.0.0",
   "description": "Premium Cloud Quiz Application",
-  "main": "index.html",
+  "main": "../index.html",
   "scripts": {
-    "start": "npx serve ."
+    "start": "npx serve .."
   },
   "keywords": [
     "quiz",
