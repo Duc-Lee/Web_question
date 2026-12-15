@@ -9,7 +9,7 @@ class QuizApp {
         this.score = 0;
         this.userAnswers = [];
         this.isQuizFinished = false;
-        this.mode = 'mcq'; // 'mcq' | 'fill'
+        this.mode = null; // null | 'mcq' | 'fill'
 
         // UI Elements
         this.screens = {
@@ -18,8 +18,16 @@ class QuizApp {
             result: document.getElementById('result-screen')
         };
         
+        this.modeStep = document.getElementById('mode-step');
+        this.inputStep = document.getElementById('input-step');
+        this.modeCards = document.querySelectorAll('.mode-card');
+        this.changeModeBtn = document.getElementById('change-mode-btn');
+        this.selectedModeLabel = document.getElementById('selected-mode-label');
+        this.inputStepTitle = document.getElementById('input-step-title');
+        this.inputStepDesc = document.getElementById('input-step-desc');
+        this.startBtnText = document.getElementById('start-btn-text');
+
         this.mdInput = document.getElementById('md-input');
-        this.modeButtons = document.querySelectorAll('.mode-btn');
         this.startBtn = document.getElementById('start-btn');
         this.fileInput = document.getElementById('file-input');
         this.browseBtn = document.getElementById('browse-btn');
@@ -45,9 +53,10 @@ class QuizApp {
     }
 
     initEventListeners() {
-        this.modeButtons.forEach(btn => {
-            btn.addEventListener('click', () => this.setMode(btn.dataset.mode));
+        this.modeCards.forEach(card => {
+            card.addEventListener('click', () => this.selectMode(card.dataset.mode));
         });
+        this.changeModeBtn.addEventListener('click', () => this.showModeSelection());
         this.startBtn.addEventListener('click', () => this.handleStart());
         this.browseBtn.addEventListener('click', () => this.fileInput.click());
         this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
@@ -81,6 +90,10 @@ class QuizApp {
         });
 
         dropZone.addEventListener('drop', (e) => {
+            if (!this.mode) {
+                alert('Vui lòng chọn chế độ (Trắc nghiệm hoặc Điền nghĩa) trước khi thả file.');
+                return;
+            }
             const dt = e.dataTransfer;
             const file = dt.files[0];
             if (file) this.handleFileSelect({ target: { files: [file] } });
@@ -106,17 +119,39 @@ class QuizApp {
         reader.readAsText(file);
     }
 
-    setMode(mode) {
+    selectMode(mode) {
         this.mode = mode === 'fill' ? 'fill' : 'mcq';
-        this.modeButtons.forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.mode === this.mode);
-        });
-        this.mdInput.placeholder = this.mode === 'fill'
-            ? 'Dán bảng từ vựng (phan1.md), file câu hỏi (phan1_quiz.md), hoặc dạng "từ: nghĩa"...'
-            : 'Dán nội dung (Ví dụ: ### Câu 1: ... Đáp án: A) hoặc kéo thả file .md vào đây...';
+
+        if (this.mode === 'fill') {
+            this.selectedModeLabel.textContent = 'Chế độ: Điền nghĩa (Tự luận)';
+            this.inputStepTitle.textContent = 'Dán danh sách từ vựng';
+            this.inputStepDesc.textContent = 'Hỗ trợ dạng "1. từ: nghĩa" (phan1_tuluan.md), bảng Markdown (phan1.md) hoặc file trắc nghiệm.';
+            this.mdInput.placeholder = 'Ví dụ:\n1. abide by (v, /əˈbaɪd baɪ/): tuân thủ, tuân theo\n2. participant (n): người tham gia';
+            this.startBtnText.textContent = 'Bắt đầu điền nghĩa';
+        } else {
+            this.selectedModeLabel.textContent = 'Chế độ: Trắc nghiệm (A, B, C, D)';
+            this.inputStepTitle.textContent = 'Dán câu hỏi trắc nghiệm';
+            this.inputStepDesc.textContent = 'Dán nội dung từ file Markdown (.md) của bạn vào đây để tạo bài trắc nghiệm.';
+            this.mdInput.placeholder = 'Dán nội dung (Ví dụ: ### Câu 1: ... A. ... B. ... Đáp án: A) hoặc kéo thả file .md vào đây...';
+            this.startBtnText.textContent = 'Tạo bài Quiz';
+        }
+
+        this.modeStep.classList.add('hidden');
+        this.inputStep.classList.remove('hidden');
+        setTimeout(() => this.mdInput.focus(), 0);
+    }
+
+    showModeSelection() {
+        this.mode = null;
+        this.inputStep.classList.add('hidden');
+        this.modeStep.classList.remove('hidden');
     }
 
     handleStart() {
+        if (!this.mode) {
+            alert('Vui lòng chọn chế độ học trước.');
+            return;
+        }
         const rawText = this.mdInput.value.trim();
         if (!rawText) {
             alert('Vui lòng dán nội dung Markdown vào ô văn bản.');
@@ -618,6 +653,7 @@ class QuizApp {
     resetQuiz() {
         this.switchScreen('start');
         this.mdInput.value = '';
+        this.showModeSelection();
     }
 }
 

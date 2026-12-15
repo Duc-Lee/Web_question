@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Premium Cloud Quiz - Viettel Questions</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=1.2.0">
     <link rel="icon" type="image/png" href="../image/image.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,25 +29,48 @@
                 <div class="icon-box">
                     <img src="../image/image.png" alt="Cloud Quiz Logo">
                 </div>
-                <h3>Bắt đầu ngay</h3>
-                <p>Dán nội dung từ file Markdown (.md) của bạn vào đây để tạo bài kiểm tra.</p>
 
-                <div class="mode-selector" role="group" aria-label="Chế độ học">
-                    <button type="button" class="mode-btn active" data-mode="mcq">Trắc nghiệm (A, B, C, D)</button>
-                    <button type="button" class="mode-btn" data-mode="fill">Điền nghĩa (Tự luận)</button>
+                <!-- Step 1: Choose Mode -->
+                <div id="mode-step">
+                    <h3>Chọn chế độ học</h3>
+                    <p>Hãy chọn một chế độ bên dưới trước khi dán nội dung hoặc tải file Markdown.</p>
+
+                    <div class="mode-cards" role="group" aria-label="Chế độ học">
+                        <button type="button" class="mode-card" data-mode="mcq">
+                            <span class="mode-card-badge">A · B · C · D</span>
+                            <strong>Trắc nghiệm</strong>
+                            <span>Chọn 1 đáp án đúng từ file câu hỏi trắc nghiệm (.md).</span>
+                        </button>
+                        <button type="button" class="mode-card" data-mode="fill">
+                            <span class="mode-card-badge">Tự luận</span>
+                            <strong>Điền nghĩa</strong>
+                            <span>Cho từ tiếng Anh, tự gõ nghĩa tiếng Việt để kiểm tra.</span>
+                        </button>
+                    </div>
                 </div>
 
-                <textarea id="md-input" placeholder="Dán nội dung (Ví dụ: ### Câu 1: ... Đáp án: A) hoặc kéo thả file .md vào đây..."></textarea>
-                
-                <button id="start-btn" class="primary-btn">
-                    <span>Tạo bài Quiz</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M5 12h14M12 5l7 7-7 7"/>
-                    </svg>
-                </button>
-                <div class="divider"><span>HOẶC</span></div>
-                <input type="file" id="file-input" accept=".md,.txt" hidden>
-                <button id="browse-btn" class="secondary-btn">Chọn file từ máy tính</button>
+                <!-- Step 2: Paste or Upload Content (shown only after selecting a mode) -->
+                <div id="input-step" class="hidden">
+                    <div class="selected-mode-bar">
+                        <button type="button" id="change-mode-btn" class="back-mode-btn">← Đổi chế độ</button>
+                        <span id="selected-mode-label" class="selected-mode-pill">Chế độ: Trắc nghiệm</span>
+                    </div>
+
+                    <h3 id="input-step-title">Dán nội dung bài học</h3>
+                    <p id="input-step-desc">Dán nội dung từ file Markdown (.md) của bạn vào đây để bắt đầu.</p>
+
+                    <textarea id="md-input" placeholder="Dán nội dung (Ví dụ: ### Câu 1: ... Đáp án: A) hoặc kéo thả file .md vào đây..."></textarea>
+                    
+                    <button id="start-btn" class="primary-btn">
+                        <span id="start-btn-text">Tạo bài Quiz</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M5 12h14M12 5l7 7-7 7"/>
+                        </svg>
+                    </button>
+                    <div class="divider"><span>HOẶC</span></div>
+                    <input type="file" id="file-input" accept=".md,.txt" hidden>
+                    <button id="browse-btn" class="secondary-btn">Chọn file từ máy tính</button>
+                </div>
             </div>
         </section>
 
@@ -121,8 +144,8 @@
         </section>
     </main>
 
-    <div style="position: fixed; bottom: 10px; right: 10px; opacity: 0.3; font-size: 10px; color: white; pointer-events: none;">v1.1.0 (16-12-2026)</div>
-    <script src="script.js"></script>
+    <div style="position: fixed; bottom: 10px; right: 10px; opacity: 0.3; font-size: 10px; color: white; pointer-events: none;">v1.2.0 (16-12-2026)</div>
+    <script src="script.js?v=1.2.0"></script>
     <script>
         // Expose instance for onclick handlers
         window.addEventListener('DOMContentLoaded', () => {
