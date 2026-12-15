@@ -9,6 +9,7 @@ class QuizApp {
         this.score = 0;
         this.userAnswers = [];
         this.isQuizFinished = false;
+        this.mode = 'mcq'; // 'mcq' | 'fill'
 
         // UI Elements
         this.screens = {
@@ -18,6 +19,7 @@ class QuizApp {
         };
         
         this.mdInput = document.getElementById('md-input');
+        this.modeButtons = document.querySelectorAll('.mode-btn');
         this.startBtn = document.getElementById('start-btn');
         this.fileInput = document.getElementById('file-input');
         this.browseBtn = document.getElementById('browse-btn');
@@ -43,6 +45,9 @@ class QuizApp {
     }
 
     initEventListeners() {
+        this.modeButtons.forEach(btn => {
+            btn.addEventListener('click', () => this.setMode(btn.dataset.mode));
+        });
         this.startBtn.addEventListener('click', () => this.handleStart());
         this.browseBtn.addEventListener('click', () => this.fileInput.click());
         this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
@@ -101,6 +106,16 @@ class QuizApp {
         reader.readAsText(file);
     }
 
+    setMode(mode) {
+        this.mode = mode === 'fill' ? 'fill' : 'mcq';
+        this.modeButtons.forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.mode === this.mode);
+        });
+        this.mdInput.placeholder = this.mode === 'fill'
+            ? 'Dán bảng từ vựng (phan1.md), file câu hỏi (phan1_quiz.md), hoặc dạng "từ: nghĩa"...'
+            : 'Dán nội dung (Ví dụ: ### Câu 1: ... Đáp án: A) hoặc kéo thả file .md vào đây...';
+    }
+
     handleStart() {
         const rawText = this.mdInput.value.trim();
         if (!rawText) {
@@ -108,10 +123,15 @@ class QuizApp {
             return;
         }
 
-        this.questions = this.parseMarkdown(rawText);
+        this.questions = this.mode === 'fill'
+            ? this.parseFillQuestions(rawText)
+            : this.parseMarkdown(rawText);
         
         if (this.questions.length === 0) {
-            alert('Không tìm thấy câu hỏi nào hợp lệ trong nội dung của bạn. Hãy kiểm tra lại định dạng (Câu X: ... Đáp án: X)');
+            const msg = this.mode === 'fill'
+                ? 'Không tìm thấy từ vựng/câu hỏi hợp lệ để điền nghĩa. Hỗ trợ bảng Markdown (phan1.md), file trắc nghiệm (phan1_quiz.md), hoặc dạng "từ: nghĩa".'
+                : 'Không tìm thấy câu hỏi nào hợp lệ trong nội dung của bạn. Hãy kiểm tra lại định dạng (Câu X: ... Đáp án: X)';
+            alert(msg);
             return;
         }
 
@@ -224,6 +244,153 @@ class QuizApp {
         return questions;
     }
 
+    /**
+     * Parse vocabulary lists, Markdown tables, or MCQ blocks into fill-in-the-meaning questions.
+     */
+    parseFillQuestions(text) {
+        const normalized = text.replace(/[：]/g, ':').replace(/\r\n/g, '\n');
+        const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+
+        // 1. Markdown table (e.g. phan1.md: | STT | Từ | Phiên âm | Loại | Nghĩa | ... |)
+        const tableLines = lines.filter(l => l.startsWith('|') && l.includes('|'));
+        if (tableLines.length >= 2) {
+            const rows = tableLines
+                .map(l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim()))
+                .filter(cols => cols.length >= 2 && !cols.every(c => /^:?-{2,}:?$/.test(c)));
+
+            if (rows.length >= 2) {
+                let wordIdx = 0;
+                let meaningIdx = 1;
+                let posIdx = -1;
+                let ipaIdx = -1;
+                let startRow = 0;
+
+                const headerLower = rows[0].map(c => c.toLowerCase());
+                const looksLikeHeader = headerLower.some(h =>
+                    h.includes('từ') || h.includes('word') || h.includes('nghĩa') || h.includes('stt')
+                );
+
+                if (looksLikeHeader) {
+                    startRow = 1;
+                    const foundWord = headerLower.findIndex(h =>
+                        h === 'từ' || h.includes('từ/') || h.includes('từ vựng') || h.includes('word')
+                    );
+                    const foundMeaning = headerLower.findIndex(h => h.includes('nghĩa') || h.includes('meaning'));
+                    const foundPos = headerLower.findIndex(h => h.includes('loại'));
+                    const foundIpa = headerLower.findIndex(h => h.includes('phiên âm') || h.includes('ipa'));
+
+                    if (foundWord !== -1) wordIdx = foundWord;
+                    if (foundMeaning !== -1) meaningIdx = foundMeaning;
+                    posIdx = foundPos;
+                    ipaIdx = foundIpa;
+                } else if (rows[0].length >= 5 && /^\d+$/.test(rows[0][0])) {
+                    wordIdx = 1;
+                    ipaIdx = 2;
+                    posIdx = 3;
+                    meaningIdx = 4;
+                }
+
+                const tableQuestions = [];
+                for (let i = startRow; i < rows.length; i++) {
+                    const cols = rows[i];
+                    const word = cols[wordIdx];
+                    const meaning = cols[meaningIdx];
+                    if (!word || !meaning) continue;
+
+                    const metaParts = [];
+                    if (posIdx !== -1 && cols[posIdx]) metaParts.push(cols[posIdx]);
+                    if (ipaIdx !== -1 && cols[ipaIdx]) metaParts.push(cols[ipaIdx]);
+                    const prompt = metaParts.length > 0
+                        ? `Nhập nghĩa tiếng Việt của từ "${word}" (${metaParts.join(' - ')})`
+                        : `Nhập nghĩa tiếng Việt của từ "${word}"`;
+
+                    tableQuestions.push({ type: 'fill', text: prompt, answer: meaning });
+                }
+                if (tableQuestions.length > 0) return tableQuestions;
+            }
+        }
+
+        // 2. MCQ Markdown format (e.g. cauhoi_quiz.md / phan1_quiz.md)
+        const mcqQuestions = this.parseMarkdown(normalized);
+        if (mcqQuestions.length > 0) {
+            return mcqQuestions.map(q => {
+                const correctOpt = q.options.find(o => o.letter === q.answer);
+                return {
+                    type: 'fill',
+                    text: q.text,
+                    answer: correctOpt ? correctOpt.text : q.answer
+                };
+            });
+        }
+
+        // 3. 4-line vocabulary block format (e.g. cauhoi.md: Từ / Loại / IPA / Nghĩa)
+        const has4LineHeader = lines.length >= 4 && lines[0].toLowerCase().includes('từ');
+        const firstIpaIdx = has4LineHeader ? 6 : 2;
+        if (lines.length >= firstIpaIdx + 2 && lines.length % 4 === 0 && lines[firstIpaIdx].startsWith('/')) {
+            const blockQuestions = [];
+            const startIdx = has4LineHeader ? 4 : 0;
+            for (let i = startIdx; i + 3 < lines.length; i += 4) {
+                const word = lines[i];
+                const pos = lines[i + 1];
+                const ipa = lines[i + 2];
+                const meaning = lines[i + 3];
+                if (word && meaning) {
+                    blockQuestions.push({
+                        type: 'fill',
+                        text: `Nhập nghĩa tiếng Việt của từ "${word}" (${pos} - ${ipa})`,
+                        answer: meaning
+                    });
+                }
+            }
+            if (blockQuestions.length > 0) return blockQuestions;
+        }
+
+        // 4. Simple "word : meaning" or "word - meaning" lines
+        const pairQuestions = [];
+        for (const line of lines) {
+            const match = line.match(/^(?:\d+[.)]\s*)?(.+?)\s*(?::| - |–)\s*(.+)$/);
+            if (match) {
+                const word = match[1].replace(/[*#`]/g, '').trim();
+                const meaning = match[2].replace(/[*#`]/g, '').trim();
+                if (word && meaning) {
+                    pairQuestions.push({
+                        type: 'fill',
+                        text: `Nhập nghĩa tiếng Việt của từ "${word}"`,
+                        answer: meaning
+                    });
+                }
+            }
+        }
+        return pairQuestions;
+    }
+
+    normalizeMeaningText(text) {
+        return text
+            .normalize('NFC')
+            .toLowerCase()
+            .replace(/\([^)]*\)/g, ' ')
+            .replace(/[.!?'"`~]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    checkFillAnswer(userInput, expectedMeaning) {
+        const normalizedInput = this.normalizeMeaningText(userInput);
+        if (!normalizedInput) return false;
+
+        const fullNormalized = this.normalizeMeaningText(expectedMeaning);
+        if (normalizedInput === fullNormalized) return true;
+
+        // Strip parenthetical notes BEFORE splitting so commas inside (...) don't break parts
+        const withoutParens = expectedMeaning.replace(/\([^)]*\)/g, ' ');
+        const acceptedParts = withoutParens
+            .split(/[,;/]/)
+            .map(part => this.normalizeMeaningText(part))
+            .filter(Boolean);
+
+        return acceptedParts.some(part => part === normalizedInput);
+    }
+
 
     startQuiz() {
         this.currentQuestionIndex = 0;
@@ -253,30 +420,127 @@ class QuizApp {
         this.progressFill.style.width = `${progress}%`;
 
         this.optionsContainer.innerHTML = '';
-        question.options.forEach(opt => {
-            const btn = document.createElement('button');
-            btn.className = 'option-btn';
-            if (userAnswer === opt.letter) btn.classList.add('selected');
-            
-            // If already answered this question, show feedback
-            if (userAnswer !== null) {
-                btn.classList.add('disabled');
-                if (opt.letter === question.answer) btn.classList.add('correct');
-                else if (userAnswer === opt.letter) btn.classList.add('wrong');
-            }
+        if (question.type === 'fill') {
+            this.renderFillQuestion(question, userAnswer);
+        } else {
+            question.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                if (userAnswer === opt.letter) btn.classList.add('selected');
+                
+                // If already answered this question, show feedback
+                if (userAnswer !== null) {
+                    btn.classList.add('disabled');
+                    if (opt.letter === question.answer) btn.classList.add('correct');
+                    else if (userAnswer === opt.letter) btn.classList.add('wrong');
+                }
 
-            btn.innerHTML = `
-                <span class="letter">${opt.letter}</span>
-                <span class="option-text">${opt.text}</span>
-            `;
+                btn.innerHTML = `
+                    <span class="letter">${opt.letter}</span>
+                    <span class="option-text">${opt.text}</span>
+                `;
 
-            btn.onclick = () => this.handleOptionClick(opt.letter);
-            this.optionsContainer.appendChild(btn);
-        });
+                btn.onclick = () => this.handleOptionClick(opt.letter);
+                this.optionsContainer.appendChild(btn);
+            });
+        }
 
         // Update nav buttons
         this.prevBtn.disabled = this.currentQuestionIndex === 0;
         this.nextBtn.textContent = this.currentQuestionIndex === this.questions.length - 1 ? 'Xem kết quả' : 'Câu tiếp theo';
+    }
+
+    renderFillQuestion(question, userAnswer) {
+        const container = document.createElement('div');
+        container.className = 'fill-container';
+
+        const inputGroup = document.createElement('div');
+        inputGroup.className = 'fill-input-group';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'fill-input';
+        input.placeholder = 'Nhập nghĩa tiếng Việt rồi nhấn Enter...';
+        input.autocomplete = 'off';
+
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'button';
+        submitBtn.className = 'primary-btn fill-submit-btn';
+        submitBtn.textContent = 'Kiểm tra';
+
+        if (userAnswer !== null) {
+            input.value = userAnswer.input;
+            input.disabled = true;
+            input.classList.add(userAnswer.isCorrect ? 'correct' : 'wrong');
+            submitBtn.disabled = true;
+        } else {
+            submitBtn.onclick = () => this.handleFillSubmit(input.value);
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.handleFillSubmit(input.value);
+                }
+            });
+        }
+
+        inputGroup.appendChild(input);
+        inputGroup.appendChild(submitBtn);
+        container.appendChild(inputGroup);
+
+        if (userAnswer !== null) {
+            const feedback = document.createElement('div');
+            feedback.className = `fill-feedback ${userAnswer.isCorrect ? 'correct' : 'wrong'}`;
+
+            const title = document.createElement('div');
+            title.className = 'fill-feedback-title';
+            title.textContent = userAnswer.isCorrect ? 'Chính xác!' : 'Chưa đúng';
+
+            const answerLine = document.createElement('div');
+            answerLine.className = 'fill-feedback-answer';
+            answerLine.textContent = `Đáp án đúng: ${question.answer}`;
+
+            feedback.appendChild(title);
+            feedback.appendChild(answerLine);
+
+            if (!userAnswer.isCorrect) {
+                const overrideBtn = document.createElement('button');
+                overrideBtn.type = 'button';
+                overrideBtn.className = 'override-btn';
+                overrideBtn.textContent = 'Vẫn tính đúng (đồng nghĩa)';
+                overrideBtn.onclick = () => this.overrideFillCorrect();
+                feedback.appendChild(overrideBtn);
+            }
+
+            container.appendChild(feedback);
+        }
+
+        this.optionsContainer.appendChild(container);
+        if (userAnswer === null) {
+            setTimeout(() => input.focus(), 0);
+        } else {
+            setTimeout(() => this.nextBtn.focus(), 0);
+        }
+    }
+
+    handleFillSubmit(rawInput) {
+        if (this.userAnswers[this.currentQuestionIndex] !== null) return;
+        const trimmed = rawInput.trim();
+        if (!trimmed) return;
+
+        const question = this.questions[this.currentQuestionIndex];
+        const isCorrect = this.checkFillAnswer(trimmed, question.answer);
+        this.userAnswers[this.currentQuestionIndex] = { input: trimmed, isCorrect };
+        if (isCorrect) this.score++;
+
+        this.renderQuestion();
+    }
+
+    overrideFillCorrect() {
+        const current = this.userAnswers[this.currentQuestionIndex];
+        if (!current || current.isCorrect) return;
+        current.isCorrect = true;
+        this.score++;
+        this.renderQuestion();
     }
 
     handleOptionClick(letter) {
@@ -330,7 +594,9 @@ class QuizApp {
 
     startRedoWrong() {
         const wrongQuestions = this.questions.filter((q, index) => {
-            return this.userAnswers[index] !== q.answer;
+            const ans = this.userAnswers[index];
+            if (q.type === 'fill') return !ans || !ans.isCorrect;
+            return ans !== q.answer;
         });
 
         if (wrongQuestions.length > 0) {
